@@ -1,0 +1,1036 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>石家庄停车费计算器</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700;900&family=Noto+Sans+SC:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #0f172a;
+            --bg-card: #1e293b;
+            --bg-input: #334155;
+            --fg: #f1f5f9;
+            --muted: #94a3b8;
+            --accent: #22c55e;
+            --accent-glow: rgba(34, 197, 94, 0.25);
+            --border: #475569;
+            --zone1: #fbbf24; /* 白天/一类 */
+            --zone2: #60a5fa; /* 晚上/二类 */
+            --zone3: #c084fc; /* 三类 */
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Noto Sans SC', 'DM Sans', sans-serif;
+            background: var(--bg);
+            color: var(--fg);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* 动态背景 */
+        .bg-animation {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+            overflow: hidden;
+            pointer-events: none;
+            background: 
+                radial-gradient(ellipse at 20% 30%, rgba(34, 197, 94, 0.06) 0%, transparent 50%),
+                radial-gradient(ellipse at 80% 70%, rgba(96, 165, 250, 0.04) 0%, transparent 50%);
+        }
+
+        .grid-pattern {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            background-image: 
+                linear-gradient(rgba(255,255,255,0.015) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255,255,255,0.015) 1px, transparent 1px);
+            background-size: 50px 50px;
+        }
+
+        .container {
+            position: relative;
+            z-index: 1;
+            max-width: 560px;
+            margin: 0 auto;
+            padding: 30px 16px 50px;
+            min-height: 100vh;
+        }
+
+        /* 标题 */
+        .header {
+            text-align: center;
+            margin-bottom: 28px;
+            opacity: 0;
+            transform: translateY(20px);
+            animation: fadeInUp 0.6s ease forwards;
+        }
+
+        @keyframes fadeInUp {
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .header h1 {
+            font-size: 1.8rem;
+            font-weight: 900;
+            letter-spacing: -0.01em;
+            margin-bottom: 6px;
+            background: linear-gradient(135deg, var(--fg) 0%, var(--accent) 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .header p {
+            color: var(--muted);
+            font-size: 0.85rem;
+        }
+
+        /* 卡片 */
+        .card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 20px;
+            margin-bottom: 16px;
+            opacity: 0;
+            transform: translateY(20px);
+            animation: fadeInUp 0.6s ease forwards;
+            backdrop-filter: blur(10px);
+        }
+
+        .card:nth-child(2) { animation-delay: 0.05s; }
+        .card:nth-child(3) { animation-delay: 0.1s; }
+        .card:nth-child(4) { animation-delay: 0.15s; }
+
+        .card-title {
+            font-size: 0.75rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: var(--muted);
+            margin-bottom: 14px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .card-title::before {
+            content: '';
+            width: 3px;
+            height: 12px;
+            background: var(--accent);
+            border-radius: 2px;
+        }
+
+        /* 区域选择 */
+        .zone-selector {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+        }
+
+        .zone-btn {
+            position: relative;
+            padding: 14px 10px;
+            background: var(--bg-input);
+            border: 2px solid transparent;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: all 0.25s ease;
+            text-align: center;
+        }
+
+        .zone-btn:hover {
+            background: rgba(255,255,255,0.05);
+        }
+
+        .zone-btn.active {
+            border-color: var(--accent);
+            background: rgba(34, 197, 94, 0.08);
+        }
+
+        .zone-label {
+            font-size: 1.2rem;
+            font-weight: 900;
+            margin-bottom: 2px;
+        }
+
+        .zone-btn:nth-child(1) .zone-label { color: var(--zone1); }
+        .zone-btn:nth-child(2) .zone-label { color: var(--zone2); }
+        .zone-btn:nth-child(3) .zone-label { color: var(--zone3); }
+
+        .zone-price {
+            font-size: 0.65rem;
+            color: var(--muted);
+            line-height: 1.3;
+        }
+
+        /* --- 滚轮时间选择器样式 --- */
+        .time-picker-wrapper {
+            position: relative;
+            background: var(--bg);
+            border-radius: 12px;
+            padding: 8px 0;
+            overflow: hidden;
+            /* 关键：创建上下渐变遮罩，模拟滚轮边缘模糊效果 */
+            -webkit-mask-image: linear-gradient(
+                to bottom,
+                transparent 0%,
+                black 30%,
+                black 70%,
+                transparent 100%
+            );
+            mask-image: linear-gradient(
+                to bottom,
+                transparent 0%,
+                black 30%,
+                black 70%,
+                transparent 100%
+            );
+        }
+
+        .picker-row {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 4px;
+            padding: 0 10px;
+        }
+
+        .picker-col {
+            position: relative;
+            width: 48px;
+            height: 150px; /* 显示3个项目的高度 (50px * 3) */
+            overflow: hidden;
+        }
+
+        .picker-col.wide { width: 62px; }
+        .picker-col.wider { width: 75px; }
+
+        /* 选中行高亮 */
+        .picker-col::after {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 0;
+            right: 0;
+            height: 50px;
+            transform: translateY(-50%);
+            border-top: 1px solid rgba(255,255,255,0.1);
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            background: rgba(255,255,255,0.03);
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .picker-scroll {
+            width: 100%;
+            height: 100%;
+            overflow-y: scroll;
+            scroll-snap-type: y mandatory; /* CSS Scroll Snap 实现吸附 */
+            scrollbar-width: none;
+            -ms-overflow-style: none;
+            padding: 50px 0; /* 上下填充，确保第一个和最后一个能滚到中间 */
+            text-align: center;
+            -webkit-overflow-scrolling: touch; /* iOS 平滑滚动 */
+        }
+
+        .picker-scroll::-webkit-scrollbar { display: none; }
+
+        .picker-item {
+            height: 50px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            scroll-snap-align: center; /* 吸附点 */
+            font-size: 1.3rem;
+            font-weight: 500;
+            color: var(--muted);
+            transition: all 0.2s ease;
+            cursor: pointer;
+            opacity: 0.4;
+            transform: scale(0.9);
+        }
+
+        /* 选中状态的样式，由JS控制切换 */
+        .picker-item.active {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: var(--fg);
+            opacity: 1;
+            transform: scale(1);
+        }
+
+        .picker-label {
+            position: absolute;
+            bottom: 12px;
+            left: 0;
+            right: 0;
+            text-align: center;
+            font-size: 0.65rem;
+            color: var(--muted);
+            opacity: 0.6;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            pointer-events: none;
+        }
+
+        .picker-separator {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: var(--muted);
+            opacity: 0.3;
+            padding-bottom: 20px;
+        }
+
+        /* 快捷按钮 */
+        .quick-btns {
+            display: flex;
+            gap: 6px;
+            margin-top: 12px;
+            flex-wrap: wrap;
+        }
+
+        .quick-btn {
+            padding: 6px 12px;
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            color: var(--muted);
+            font-size: 0.75rem;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .quick-btn:hover {
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+
+        /* 计算按钮 */
+        .calculate-btn {
+            width: 100%;
+            padding: 16px;
+            background: linear-gradient(135deg, var(--accent) 0%, #16a34a 100%);
+            border: none;
+            border-radius: 12px;
+            color: white;
+            font-size: 1rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .calculate-btn::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
+            transition: left 0.5s ease;
+        }
+
+        .calculate-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 30px rgba(34, 197, 94, 0.35);
+        }
+
+        .calculate-btn:hover::before {
+            left: 100%;
+        }
+
+        /* 结果区域 */
+        .result-card {
+            display: none;
+            opacity: 0;
+            transform: translateY(20px) scale(0.98);
+            transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .result-card.visible {
+            display: block;
+            opacity: 1;
+            transform: translateY(0) scale(1);
+        }
+
+        .result-main {
+            text-align: center;
+            padding: 24px;
+            background: linear-gradient(135deg, rgba(34, 197, 94, 0.08) 0%, rgba(34, 197, 94, 0.02) 100%);
+            border-radius: 14px;
+            margin-bottom: 20px;
+        }
+
+        .result-label {
+            font-size: 0.75rem;
+            color: var(--muted);
+            margin-bottom: 6px;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+        }
+
+        .result-amount {
+            font-size: 3.5rem;
+            font-weight: 900;
+            color: var(--accent);
+            line-height: 1;
+            display: flex;
+            align-items: baseline;
+            justify-content: center;
+            gap: 2px;
+        }
+
+        .result-amount .currency {
+            font-size: 1.4rem;
+            opacity: 0.7;
+        }
+
+        /* 时间轴明细 */
+        .timeline {
+            position: relative;
+            padding-left: 24px;
+        }
+
+        .timeline::before {
+            content: '';
+            position: absolute;
+            left: 6px;
+            top: 8px;
+            bottom: 8px;
+            width: 2px;
+            background: var(--border);
+            border-radius: 2px;
+        }
+
+        .timeline-item {
+            position: relative;
+            padding: 12px 0;
+            animation: slideIn 0.4s ease forwards;
+            opacity: 0;
+            transform: translateX(-8px);
+        }
+
+        @keyframes slideIn {
+            to { opacity: 1; transform: translateX(0); }
+        }
+
+        .timeline-item::before {
+            content: '';
+            position: absolute;
+            left: -21px;
+            top: 18px;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            border: 2px solid var(--border);
+            background: var(--bg-card);
+        }
+
+        .timeline-item.day::before { border-color: var(--zone1); background: rgba(251, 191, 36, 0.2); }
+        .timeline-item.night::before { border-color: var(--zone2); background: rgba(96, 165, 250, 0.2); }
+
+        .timeline-content {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: var(--bg-input);
+            padding: 12px 14px;
+            border-radius: 10px;
+            transition: all 0.2s ease;
+        }
+
+        .timeline-content:hover {
+            background: rgba(255,255,255,0.08);
+        }
+
+        .timeline-time {
+            font-size: 0.85rem;
+            font-weight: 600;
+            margin-bottom: 2px;
+        }
+
+        .timeline-duration {
+            font-size: 0.7rem;
+            color: var(--muted);
+        }
+
+        .timeline-fee {
+            font-weight: 700;
+            font-size: 1.1rem;
+        }
+
+        .timeline-fee.day { color: var(--zone1); }
+        .timeline-fee.night { color: var(--zone2); }
+
+        .timeline-badge {
+            display: inline-block;
+            font-size: 0.6rem;
+            padding: 2px 6px;
+            border-radius: 4px;
+            margin-bottom: 6px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .timeline-badge.day { background: rgba(251, 191, 36, 0.15); color: var(--zone1); }
+        .timeline-badge.night { background: rgba(96, 165, 250, 0.15); color: var(--zone2); }
+
+        /* 统计条 */
+        .stats-bar {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            padding: 16px;
+            background: var(--bg-input);
+            border-radius: 10px;
+            margin-top: 16px;
+        }
+
+        .stat-item { text-align: center; }
+
+        .stat-value {
+            font-size: 1.3rem;
+            font-weight: 900;
+            color: var(--fg);
+        }
+
+        .stat-label {
+            font-size: 0.65rem;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        /* 规则说明 */
+        .rule-item {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            padding: 10px 0;
+            font-size: 0.8rem;
+            color: var(--muted);
+            border-bottom: 1px solid rgba(255,255,255,0.03);
+        }
+
+        .rule-item:last-child { border-bottom: none; }
+
+        .rule-icon {
+            flex-shrink: 0;
+            width: 20px;
+            height: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: var(--bg-input);
+            border-radius: 5px;
+            font-size: 0.6rem;
+            font-weight: 700;
+        }
+
+        .rule-icon.day-icon { background: rgba(251, 191, 36, 0.15); color: var(--zone1); }
+        .rule-icon.night-icon { background: rgba(96, 165, 250, 0.15); color: var(--zone2); }
+
+        /* 响应式 */
+        @media (max-width: 400px) {
+            .header h1 { font-size: 1.5rem; }
+            .picker-col { width: 42px; height: 130px; }
+            .picker-col.wide { width: 52px; }
+            .picker-col.wider { width: 62px; }
+            .picker-item { height: 44px; font-size: 1.1rem; }
+            .picker-item.active { font-size: 1.2rem; }
+            .picker-scroll { padding: 43px 0; }
+            .result-amount { font-size: 2.8rem; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: 0.01ms !important;
+                transition-duration: 0.01ms !important;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="bg-animation">
+        <div class="grid-pattern"></div>
+    </div>
+
+    <div class="container">
+        <div class="header">
+            <h1>石家庄停车费计算</h1>
+            <p>滑动选择时间，自动按时间轴计算费用</p>
+        </div>
+
+        <!-- 区域选择 -->
+        <div class="card">
+            <div class="card-title">选择停车区域</div>
+            <div class="zone-selector">
+                <div class="zone-btn active" data-zone="1" onclick="selectZone(1)">
+                    <div class="zone-label">一类</div>
+                    <div class="zone-price">3元/小时<br>封顶10元</div>
+                </div>
+                <div class="zone-btn" data-zone="2" onclick="selectZone(2)">
+                    <div class="zone-label">二类</div>
+                    <div class="zone-price">2元/小时<br>封顶8元</div>
+                </div>
+                <div class="zone-btn" data-zone="3" onclick="selectZone(3)">
+                    <div class="zone-label">三类</div>
+                    <div class="zone-price">首小时2元<br>后1元/时,封顶6元</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 开始时间 -->
+        <div class="card">
+            <div class="card-title">开始停车时间</div>
+            <div class="time-picker-wrapper">
+                <div class="picker-row">
+                    <div class="picker-col wider">
+                        <div class="picker-scroll" id="startYearScroll"></div>
+                        <div class="picker-label">年</div>
+                    </div>
+                    <div class="picker-col wide">
+                        <div class="picker-scroll" id="startMonthScroll"></div>
+                        <div class="picker-label">月</div>
+                    </div>
+                    <div class="picker-col">
+                        <div class="picker-scroll" id="startDayScroll"></div>
+                        <div class="picker-label">日</div>
+                    </div>
+                    <div class="picker-separator"></div>
+                    <div class="picker-col">
+                        <div class="picker-scroll" id="startHourScroll"></div>
+                        <div class="picker-label">时</div>
+                    </div>
+                    <div class="picker-col">
+                        <div class="picker-scroll" id="startMinScroll"></div>
+                        <div class="picker-label">分</div>
+                    </div>
+                    <div class="picker-col">
+                        <div class="picker-scroll" id="startSecScroll"></div>
+                        <div class="picker-label">秒</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 结束时间 -->
+        <div class="card">
+            <div class="card-title">结束停车时间</div>
+            <div class="time-picker-wrapper">
+                <div class="picker-row">
+                    <div class="picker-col wider">
+                        <div class="picker-scroll" id="endYearScroll"></div>
+                        <div class="picker-label">年</div>
+                    </div>
+                    <div class="picker-col wide">
+                        <div class="picker-scroll" id="endMonthScroll"></div>
+                        <div class="picker-label">月</div>
+                    </div>
+                    <div class="picker-col">
+                        <div class="picker-scroll" id="endDayScroll"></div>
+                        <div class="picker-label">日</div>
+                    </div>
+                    <div class="picker-separator"></div>
+                    <div class="picker-col">
+                        <div class="picker-scroll" id="endHourScroll"></div>
+                        <div class="picker-label">时</div>
+                    </div>
+                    <div class="picker-col">
+                        <div class="picker-scroll" id="endMinScroll"></div>
+                        <div class="picker-label">分</div>
+                    </div>
+                    <div class="picker-col">
+                        <div class="picker-scroll" id="endSecScroll"></div>
+                        <div class="picker-label">秒</div>
+                    </div>
+                </div>
+            </div>
+            <div class="quick-btns">
+                <button class="quick-btn" onclick="setQuickTime(1)">停车1小时</button>
+                <button class="quick-btn" onclick="setQuickTime(2)">停车2小时</button>
+                <button class="quick-btn" onclick="setQuickTime(12)">停车半天</button>
+                <button class="quick-btn" onclick="setQuickTime(24)">停车一天</button>
+            </div>
+        </div>
+
+        <!-- 计算按钮 -->
+        <div class="card">
+            <button class="calculate-btn" onclick="calculate()">计算停车费</button>
+        </div>
+
+        <!-- 计算结果 -->
+        <div class="card result-card" id="resultCard">
+            <div class="result-main">
+                <div class="result-label">应付停车费</div>
+                <div class="result-amount">
+                    <span class="currency">¥</span>
+                    <span id="totalFee">0</span>
+                </div>
+            </div>
+
+            <div class="timeline" id="timelineContainer"></div>
+
+            <div class="stats-bar">
+                <div class="stat-item">
+                    <div class="stat-value" id="totalHours">0</div>
+                    <div class="stat-label">总时长(小时)</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value" id="daySegments">0</div>
+                    <div class="stat-label">白天时段</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value" id="nightSegments">0</div>
+                    <div class="stat-label">晚上时段</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 计费规则 -->
+        <div class="card" style="animation-delay: 0.2s;">
+            <div class="card-title">计费规则说明</div>
+            <div class="rule-item">
+                <div class="rule-icon day-icon">日</div>
+                <span>白天时段：7:30 - 21:30（14小时）</span>
+            </div>
+            <div class="rule-item">
+                <div class="rule-icon night-icon">夜</div>
+                <span>晚上时段：21:30 - 次日7:30，统一5元</span>
+            </div>
+            <div class="rule-item">
+                <div class="rule-icon">1</div>
+                <span>一类区域：每小时3元，单次白天封顶10元</span>
+            </div>
+            <div class="rule-item">
+                <div class="rule-icon">2</div>
+                <span>二类区域：每小时2元，单次白天封顶8元</span>
+            </div>
+            <div class="rule-item">
+                <div class="rule-icon">3</div>
+                <span>三类区域：首小时2元，后每小时1元，封顶6元</span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 全局变量初始化
+        let selectedZone = 1;
+        const MS_PER_HOUR = 3600000;
+        const ITEM_HEIGHT = window.innerWidth <= 400 ? 44 : 50;
+
+        // --- 滚轮组件逻辑 ---
+
+        // 初始化滚轮
+        function initPicker(id, start, end, defaultValue, formatter) {
+            const container = document.getElementById(id);
+            if (!container) return;
+
+            container.innerHTML = '';
+            
+            for (let i = start; i <= end; i++) {
+                const item = document.createElement('div');
+                item.className = 'picker-item';
+                item.dataset.value = i;
+                item.textContent = formatter ? formatter(i) : String(i).padStart(2, '0');
+                container.appendChild(item);
+            }
+
+            // 滚动事件监听：计算哪个数字在中间，并添加 .active 类
+            container.addEventListener('scroll', () => {
+                updateActiveItem(container);
+            });
+
+            // 设置默认值
+            setTimeout(() => {
+                scrollToValue(container, defaultValue);
+            }, 50);
+        }
+
+        function updateActiveItem(container) {
+            const scrollTop = container.scrollTop;
+            const activeIndex = Math.round(scrollTop / ITEM_HEIGHT);
+            const items = container.querySelectorAll('.picker-item');
+            
+            items.forEach((item, index) => {
+                if (index === activeIndex) {
+                    item.classList.add('active');
+                } else {
+                    item.classList.remove('active');
+                }
+            });
+        }
+
+        function scrollToValue(container, value) {
+            const items = container.querySelectorAll('.picker-item');
+            let targetIndex = 0;
+            
+            items.forEach((item, index) => {
+                if (parseInt(item.dataset.value) === value) {
+                    targetIndex = index;
+                }
+            });
+
+            container.scrollTop = targetIndex * ITEM_HEIGHT;
+            updateActiveItem(container);
+        }
+
+        function getPickerValue(id) {
+            const container = document.getElementById(id);
+            if (!container) return 0;
+            const scrollTop = container.scrollTop;
+            const activeIndex = Math.round(scrollTop / ITEM_HEIGHT);
+            const items = container.querySelectorAll('.picker-item');
+            if (items[activeIndex]) {
+                return parseInt(items[activeIndex].dataset.value);
+            }
+            return 0;
+        }
+
+        function setPickerValue(id, value) {
+            const container = document.getElementById(id);
+            if (container) {
+                scrollToValue(container, value);
+            }
+        }
+
+        // 初始化所有选择器
+        function initAllPickers() {
+            const now = new Date();
+            
+            // 开始时间
+            initPicker('startYearScroll', 2020, 2030, now.getFullYear(), v => v);
+            initPicker('startMonthScroll', 1, 12, now.getMonth() + 1);
+            initPicker('startDayScroll', 1, 31, now.getDate());
+            initPicker('startHourScroll', 0, 23, now.getHours());
+            initPicker('startMinScroll', 0, 59, now.getMinutes());
+            initPicker('startSecScroll', 0, 59, now.getSeconds());
+
+            // 结束时间（默认2小时后）
+            const later = new Date(now.getTime() + 2 * MS_PER_HOUR);
+            initPicker('endYearScroll', 2020, 2030, later.getFullYear(), v => v);
+            initPicker('endMonthScroll', 1, 12, later.getMonth() + 1);
+            initPicker('endDayScroll', 1, 31, later.getDate());
+            initPicker('endHourScroll', 0, 23, later.getHours());
+            initPicker('endMinScroll', 0, 59, later.getMinutes());
+            initPicker('endSecScroll', 0, 59, later.getSeconds());
+        }
+
+        // 快捷设置时间
+        function setQuickTime(hours) {
+            const now = new Date();
+            setPickerValue('startYearScroll', now.getFullYear());
+            setPickerValue('startMonthScroll', now.getMonth() + 1);
+            setPickerValue('startDayScroll', now.getDate());
+            setPickerValue('startHourScroll', now.getHours());
+            setPickerValue('startMinScroll', now.getMinutes());
+            setPickerValue('startSecScroll', now.getSeconds());
+
+            const end = new Date(now.getTime() + hours * MS_PER_HOUR);
+            setPickerValue('endYearScroll', end.getFullYear());
+            setPickerValue('endMonthScroll', end.getMonth() + 1);
+            setPickerValue('endDayScroll', end.getDate());
+            setPickerValue('endHourScroll', end.getHours());
+            setPickerValue('endMinScroll', end.getMinutes());
+            setPickerValue('endSecScroll', end.getSeconds());
+        }
+
+        // 选择区域
+        function selectZone(zone) {
+            selectedZone = zone;
+            document.querySelectorAll('.zone-btn').forEach(btn => btn.classList.remove('active'));
+            document.querySelector(`.zone-btn[data-zone="${zone}"]`).classList.add('active');
+        }
+
+        // 获取完整时间
+        function getTime(prefix) {
+            return new Date(
+                getPickerValue(prefix + 'YearScroll'),
+                getPickerValue(prefix + 'MonthScroll') - 1,
+                getPickerValue(prefix + 'DayScroll'),
+                getPickerValue(prefix + 'HourScroll'),
+                getPickerValue(prefix + 'MinScroll'),
+                getPickerValue(prefix + 'SecScroll')
+            );
+        }
+
+        // --- 核心计算逻辑 ---
+
+        function isDaytime(date) {
+            const minutes = date.getHours() * 60 + date.getMinutes();
+            return minutes >= 7 * 60 + 30 && minutes < 21 * 60 + 30;
+        }
+
+        function getDayEnd(date) {
+            const d = new Date(date);
+            d.setHours(21, 30, 0, 0);
+            return d;
+        }
+
+        function getNightEnd(date) {
+            const d = new Date(date);
+            const minutes = d.getHours() * 60 + d.getMinutes();
+            if (minutes >= 21 * 60 + 30) {
+                d.setDate(d.getDate() + 1);
+                d.setHours(7, 30, 0, 0);
+            } else {
+                d.setHours(7, 30, 0, 0);
+            }
+            return d;
+        }
+
+        function getNextBoundary(date) {
+            return isDaytime(date) ? getDayEnd(date) : getNightEnd(date);
+        }
+
+        function calculateDaytimeFee(hours, zoneType) {
+            const h = Math.ceil(hours);
+            if (h <= 0) return 0;
+            switch (zoneType) {
+                case 1: return Math.min(h * 3, 10);
+                case 2: return Math.min(h * 2, 8);
+                case 3: return Math.min(2 + Math.max(0, h - 1), 6);
+                default: return 0;
+            }
+        }
+
+        function formatTime(date) {
+            const pad = n => String(n).padStart(2, '0');
+            return `${date.getMonth() + 1}/${date.getDate()} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+        }
+
+        function formatDuration(ms) {
+            const hours = Math.floor(ms / MS_PER_HOUR);
+            const mins = Math.round((ms % MS_PER_HOUR) / 60000);
+            if (hours > 0 && mins > 0) return `${hours}小时${mins}分钟`;
+            if (hours > 0) return `${hours}小时`;
+            return `${mins}分钟`;
+        }
+
+        // 主计算函数
+        function calculate() {
+            const startTime = getTime('start');
+            const endTime = getTime('end');
+
+            if (endTime <= startTime) {
+                alert('结束时间必须晚于开始时间');
+                return;
+            }
+
+            const segments = [];
+            let current = new Date(startTime);
+            let totalFee = 0;
+            let dayCount = 0;
+            let nightCount = 0;
+
+            // 循环切割时间段
+            while (current < endTime) {
+                const boundary = getNextBoundary(current);
+                const segmentEnd = boundary < endTime ? boundary : endTime;
+                const duration = segmentEnd - current;
+                const hours = duration / MS_PER_HOUR;
+                const isDay = isDaytime(current);
+
+                let fee = 0;
+                if (isDay) {
+                    fee = calculateDaytimeFee(hours, selectedZone);
+                    dayCount++;
+                } else {
+                    fee = 5;
+                    nightCount++;
+                }
+
+                // 存储每一个时间段的信息，顺序自然就是时间轴顺序
+                segments.push({
+                    type: isDay ? 'day' : 'night',
+                    start: new Date(current),
+                    end: new Date(segmentEnd),
+                    duration: duration,
+                    hours: hours,
+                    fee: fee
+                });
+
+                totalFee += fee;
+                current = segmentEnd;
+            }
+
+            displayResult(totalFee, segments, endTime - startTime, dayCount, nightCount);
+        }
+
+        // 显示结果
+        function displayResult(totalFee, segments, totalDuration, dayCount, nightCount) {
+            const resultCard = document.getElementById('resultCard');
+            
+            // 动画显示金额
+            animateNumber(document.getElementById('totalFee'), totalFee);
+            
+            document.getElementById('totalHours').textContent = (totalDuration / MS_PER_HOUR).toFixed(1);
+            document.getElementById('daySegments').textContent = dayCount;
+            document.getElementById('nightSegments').textContent = nightCount;
+
+            // 生成时间轴明细 - 直接遍历 segments 数组，无需重新排序
+            const timelineContainer = document.getElementById('timelineContainer');
+            let html = '';
+
+            segments.forEach((seg, i) => {
+                const typeLabel = seg.type === 'day' ? '白天' : '晚上';
+                html += `
+                    <div class="timeline-item ${seg.type}" style="animation-delay: ${i * 0.08}s">
+                        <div class="timeline-badge ${seg.type}">${typeLabel}时段</div>
+                        <div class="timeline-content">
+                            <div>
+                                <div class="timeline-time">${formatTime(seg.start)} → ${formatTime(seg.end)}</div>
+                                <div class="timeline-duration">${formatDuration(seg.duration)}${seg.type === 'day' ? ` · ${Math.ceil(seg.hours)}小时计费` : ' · 统一收费'}</div>
+                            </div>
+                            <div class="timeline-fee ${seg.type}">+¥${seg.fee}</div>
+                        </div>
+                    </div>
+                `;
+            });
+
+            timelineContainer.innerHTML = html;
+
+            resultCard.classList.add('visible');
+            
+            setTimeout(() => {
+                resultCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }, 100);
+        }
+
+        function animateNumber(element, target) {
+            const duration = 700;
+            const startTime = performance.now();
+
+            function update(currentTime) {
+                const elapsed = currentTime - startTime;
+                const progress = Math.min(elapsed / duration, 1);
+                const easeOut = 1 - Math.pow(1 - progress, 3);
+                element.textContent = Math.round(target * easeOut);
+                if (progress < 1) requestAnimationFrame(update);
+            }
+            requestAnimationFrame(update);
+        }
+
+        // 初始化
+        document.addEventListener('DOMContentLoaded', initAllPickers);
+    </script>
+</body>
+</html>
